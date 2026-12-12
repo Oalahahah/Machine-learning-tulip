@@ -1,0 +1,19 @@
+# Byte-compiled / cache Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# Streamlit local secrets (jangan pernah unggah kredensial)
+.streamlit/secrets.toml
+
+# OS metadata
+Thumbs.db
+.DS_Store

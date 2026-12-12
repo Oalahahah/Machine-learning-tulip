@@ -1,0 +1,10 @@
+model_family,linkage,metric,n_clusters,inertia,silhouette,davies_bouldin,calinski_harabasz,min_cluster_size,max_cluster_size,max_cluster_pct,is_degenerate_chaining,fit_time_sec
+KMeans_Baseline,kmeans_centroid,euclidean,2,103067.29,0.39877,1.07483,7385.83,4410,6424,59.29,False,12.321
+KMeans_Baseline,kmeans_centroid,euclidean,3,75661.06,0.40554,0.90019,6991.73,410,6066,55.99,False,0.259
+KMeans_Baseline,kmeans_centroid,euclidean,4,61025.08,0.34357,0.92325,6644.34,410,4721,43.58,False,0.316
+KMeans_Baseline,kmeans_centroid,euclidean,5,49468.45,0.35723,1.02316,6779.31,407,4704,43.42,False,0.369
+KMeans_Baseline,kmeans_centroid,euclidean,6,44050.36,0.36061,0.99138,6356.32,406,4669,43.1,False,0.524
+KMeans_Baseline,kmeans_centroid,euclidean,7,39073.58,0.30851,1.10206,6200.89,406,2539,23.44,False,0.195
+KMeans_Baseline,kmeans_centroid,euclidean,8,36110.94,0.30324,1.15456,5877.47,339,2529,23.34,False,0.476
+KMeans_Baseline,kmeans_centroid,euclidean,9,34340.34,0.2695,1.20558,5477.22,329,1929,17.81,False,0.231
+KMeans_Baseline,kmeans_centroid,euclidean,10,31779.37,0.29025,1.2042,5357.41,300,2114,19.51,False,0.33
