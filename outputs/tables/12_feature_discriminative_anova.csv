@@ -1,0 +1,17 @@
+feature,anova_f_score,eta_squared,p_value
+ConvexArea,19798.09,0.9014,0.0
+Area,19764.42,0.90125,0.0
+Perimeter,14622.59,0.871,0.0
+EquivDiameter,14412.25,0.86937,0.0
+MinorAxisLength,14024.27,0.86624,0.0
+MajorAxisLength,12567.24,0.85301,0.0
+AspectRatio,8363.23,0.79432,0.0
+Compactness,8148.75,0.79004,0.0
+ShapeFactor3,8027.4,0.78754,0.0
+ShapeFactor2,7573.38,0.77764,0.0
+Eccentricity,7177.06,0.7682,0.0
+ShapeFactor1,6070.13,0.73705,0.0
+Roundness,4812.96,0.68968,0.0
+ShapeFactor4,2318.87,0.51709,0.0
+Solidity,1451.42,0.40128,0.0
+Extent,400.11,0.15594,0.0

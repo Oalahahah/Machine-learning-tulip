@@ -1,5 +1,5 @@
 linkage,n_subsample,n_clusters,ari_scratch_vs_sklearn,is_exact_match
-ward,250,7,1.0,True
-complete,250,7,1.0,True
-average,250,7,1.0,True
-single,250,7,1.0,True
+ward,250,5,1.0,True
+complete,250,5,1.0,True
+average,250,5,1.0,True
+single,250,5,1.0,True

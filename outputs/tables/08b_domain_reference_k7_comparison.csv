@@ -1,0 +1,6 @@
+comparison_context,method,n_clusters,wss_inertia,silhouette,davies_bouldin,calinski_harabasz,min_cluster_size,max_cluster_size,max_cluster_pct,normalized_entropy,min_expected_size_ratio,is_degenerate_chaining,posthoc_ARI,posthoc_NMI,posthoc_purity
+"Domain Reference 7 Varieties (k=7, Post-Hoc Benchmark Only)",AHC (Ward),7,33700.35,0.28504,1.08563,5834.4,151,2989,27.59,0.88876,0.09756,False,0.59166,0.70136,0.75937
+"Domain Reference 7 Varieties (k=7, Post-Hoc Benchmark Only)",AHC (Complete),7,68687.46,0.24183,0.91925,1943.4,1,7474,68.99,0.40207,0.00065,True,0.13271,0.35897,0.36413
+"Domain Reference 7 Varieties (k=7, Post-Hoc Benchmark Only)",AHC (Average),7,97141.5,0.47242,0.7877,845.59,1,10333,95.38,0.11087,0.00065,True,0.03412,0.16841,0.30672
+"Domain Reference 7 Varieties (k=7, Post-Hoc Benchmark Only)",AHC (Single),7,141401.0,0.3953,0.27811,16.09,1,10828,99.94,0.00293,0.00065,True,0.00016,0.00151,0.26251
+"Domain Reference 7 Varieties (k=7, Post-Hoc Benchmark Only)",K-Means (Baseline),7,30932.98,0.31403,1.05585,6517.8,406,2523,23.29,0.91773,0.26232,False,0.6794,0.72006,0.80201

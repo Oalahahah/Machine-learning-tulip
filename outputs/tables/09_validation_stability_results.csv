@@ -1,0 +1,5 @@
+model_description,model_type,linkage,metric,n_clusters,train_silhouette,val_silhouette,silhouette_gap,train_davies_bouldin,val_davies_bouldin,train_mean_wss_per_sample,val_mean_wss_per_sample,stability_ari_train_vs_val
+"AHC (Ward, euclidean, k=6)",ahc,ward,euclidean,6,0.35143,0.35687,0.00544,0.9245,0.93055,3.4097,3.2889,0.8436
+K-Means Baseline (k=6),kmeans,kmeans_centroid,euclidean,6,0.37254,0.37269,0.00015,0.93794,0.94439,3.1919,3.0982,0.97497
+"AHC (Ward, euclidean, k=7)",ahc,ward,euclidean,7,0.28504,0.29408,0.00904,1.08563,1.08687,3.1106,2.9332,0.66987
+K-Means Baseline (k=7),kmeans,kmeans_centroid,euclidean,7,0.31403,0.31934,0.00531,1.05585,1.04782,2.8552,2.7492,0.9792

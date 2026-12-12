@@ -1,14 +1,16 @@
 """
 Modul visualisasi untuk menghasilkan seluruh grafik EDA, perbandingan Dendrogram
-keempat metode linkage, kurva penyetelan hiperparameter, analisis Silhouette,
+keempat metode linkage (bebas RecursionError pada rantai Single Linkage dalam),
+kurva Elbow WSS/Inertia, kurva penyetelan hiperparameter, analisis Silhouette,
 profil morfologi klaster, dan matriks kontingensi post-hoc.
 """
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from pathlib import Path
+import sys
 import matplotlib.pyplot as plt
-import matplotlib.cm as cm
 import numpy as np
 import pandas as pd
 import seaborn as sns
@@ -19,6 +21,22 @@ from sklearn.metrics import silhouette_samples
 from .config import FIGURES_DIR, LINKAGE_METHODS, RANDOM_STATE
 
 sns.set_theme(style="whitegrid", context="notebook")
+
+
+@contextmanager
+def safe_dendrogram_recursion(n_merges: int):
+    """
+    Meningkatkan batas rekursi Python sementara saat merender dendrogram SciPy.
+    Pada Single Linkage dengan efek chaining ekstrem (N > 10.000), kedalaman pohon biner
+    dapat mendekati N level sehingga melampaui batas bawaan Python (1.000).
+    """
+    old_limit = sys.getrecursionlimit()
+    needed_limit = max(old_limit, int(n_merges * 3 + 5000))
+    sys.setrecursionlimit(needed_limit)
+    try:
+        yield
+    finally:
+        sys.setrecursionlimit(old_limit)
 
 
 def _finalize_fig(
@@ -41,7 +59,9 @@ def plot_eda_distributions_and_outliers(
     X_z = (X - X.mean()) / X.std()
     melted = X_z.melt(var_name="Fitur Morfologi", value_name="Skor-Z (Standar)")
 
-    fig, axes = plt.subplots(1, 2, figsize=(16, 7), gridspec_kw={"width_ratios": [1.35, 1.0]})
+    fig, axes = plt.subplots(
+        1, 2, figsize=(16, 7), gridspec_kw={"width_ratios": [1.35, 1.0]}
+    )
 
     sns.boxplot(
         data=melted,
@@ -61,7 +81,6 @@ def plot_eda_distributions_and_outliers(
     )
     axes[0].axvline(0, color="#d62728", linestyle="--", linewidth=1.0, alpha=0.8)
 
-    # Panel B: Perbandingan rentang nilai asli (log-scale) untuk menunjukkan ketimpangan skala
     ranges_df = pd.DataFrame(
         {
             "Fitur": X.columns,
@@ -78,7 +97,7 @@ def plot_eda_distributions_and_outliers(
     axes[1].set_xscale("log")
     axes[1].set_xlabel("Rentang Nilai Asli: Max - Min (Skala Log10)")
     axes[1].set_title(
-        "B. Ketimpangan Skala Satuan Antar Fitur (Alasan Wajib Scaling)",
+        "B. Ketimpangan Skala Satuan Antar Fitur (Alasan Wajib Robust/Standard Scaling)",
         fontsize=12,
         fontweight="bold",
     )
@@ -155,12 +174,20 @@ def plot_unlabeled_pca_exploration(
         fontweight="bold",
     )
 
+    # Subsample deterministik maks 3.000 titik untuk estimasi kontur KDE 2D yang cepat & mulus
+    rng = np.random.default_rng(RANDOM_STATE)
+    if len(coords) > 3000:
+        kde_idx = rng.choice(len(coords), size=3000, replace=False)
+        kde_coords = coords[kde_idx]
+    else:
+        kde_coords = coords
+
     sns.kdeplot(
-        x=coords[:, 0],
-        y=coords[:, 1],
+        x=kde_coords[:, 0],
+        y=kde_coords[:, 1],
         fill=True,
         cmap="mako",
-        levels=18,
+        levels=14,
         thresh=0.03,
         ax=axes[1],
     )
@@ -185,66 +212,195 @@ def plot_unlabeled_pca_exploration(
 def plot_dendrogram_comparison(
     linkage_matrices: dict[str, np.ndarray],
     cpcc_df: pd.DataFrame,
-    target_k: int = 7,
+    target_k: int,
     truncate_p: int = 28,
     save_path: Path | None = FIGURES_DIR / "04_dendrogram_comparison_4linkages.png",
     close_fig: bool = True,
 ) -> plt.Figure:
-    """Membandingkan Truncated Dendrogram untuk Ward, Complete, Average, dan Single Linkage."""
-    cpcc_lookup = dict(
-        zip(cpcc_df["linkage"], cpcc_df["cophenetic_correlation"])
-    )
+    """
+    Membandingkan Truncated Dendrogram untuk Ward, Complete, Average, dan Single Linkage.
+    Menggunakan show_contracted=False dan safe_dendrogram_recursion untuk mencegah
+    RecursionError pada pohon rantai (caterpillar tree) Single Linkage.
+    """
+    cpcc_lookup = dict(zip(cpcc_df["linkage"], cpcc_df["cophenetic_correlation"]))
 
     fig, axes = plt.subplots(2, 2, figsize=(16, 11))
     axes_flat = axes.ravel()
 
     titles = {
-        "ward": "Ward Linkage (Minimasi Varians Intra-Klaster)",
-        "complete": "Complete Linkage (Jarak Maksimum Antar Anggota)",
-        "average": "Average Linkage / UPGMA (Jarak Rata-Rata)",
-        "single": "Single Linkage (Jarak Minimum - Efek Chaining)",
+        "ward": "Ward Linkage (Skala Tinggi: Delta-SSE*, Tidak Sebanding CPCC)",
+        "complete": "Complete Linkage (Jarak Maksimum Ultrametrik)",
+        "average": "Average Linkage / UPGMA (Jarak Rata-Rata Ultrametrik)",
+        "single": "Single Linkage (Jarak Minimum — Efek Chaining Ekstrem)",
     }
 
-    for ax, method in zip(axes_flat, LINKAGE_METHODS):
-        Z = linkage_matrices[method]
-        # Ambang potong tepat untuk menghasilkan target_k klaster
-        h_upper = float(Z[-(target_k - 1), 2])
-        h_lower = float(Z[-target_k, 2])
-        cut_height = 0.5 * (h_upper + h_lower)
+    max_merges = max(len(Z) for Z in linkage_matrices.values())
+    with safe_dendrogram_recursion(max_merges):
+        for ax, method in zip(axes_flat, LINKAGE_METHODS):
+            Z = linkage_matrices[method]
+            h_upper = float(Z[-(target_k - 1), 2])
+            h_lower = float(Z[-target_k, 2])
+            cut_height = 0.5 * (h_upper + h_lower)
 
-        dendrogram(
-            Z,
-            truncate_mode="lastp",
-            p=truncate_p,
-            color_threshold=cut_height,
-            above_threshold_color="#636e72",
-            leaf_rotation=90.0,
-            leaf_font_size=8.0,
-            show_contracted=True,
-            ax=ax,
-        )
-        ax.axhline(
-            cut_height,
-            color="#d63031",
-            linestyle="--",
-            linewidth=1.6,
-            label=f"Ambang Potong k={target_k} (h={cut_height:.2f})",
-        )
-        cpcc_val = cpcc_lookup.get(method, np.nan)
-        ax.set_title(
-            f"{titles.get(method, method)}\nCPCC = {cpcc_val:.4f}",
-            fontsize=11.5,
-            fontweight="bold",
-        )
-        ax.set_xlabel(f"Simpul Klaster Terpangkas ({truncate_p} Cabang Teratas)")
-        ax.set_ylabel("Jarak Penggabungan (Merge Distance)")
-        ax.legend(loc="upper right", fontsize=9)
+            dendrogram(
+                Z,
+                truncate_mode="lastp",
+                p=truncate_p,
+                color_threshold=cut_height,
+                above_threshold_color="#636e72",
+                leaf_rotation=90.0,
+                leaf_font_size=8.0,
+                show_contracted=False,
+                ax=ax,
+            )
+            ax.axhline(
+                cut_height,
+                color="#d63031",
+                linestyle="--",
+                linewidth=1.6,
+                label=f"Ambang Potong k={target_k} (h={cut_height:.2f})",
+            )
+            cpcc_val = cpcc_lookup.get(method, np.nan)
+            cpcc_note = (
+                f"CPCC = {cpcc_val:.4f} (*skala Delta-SSE)"
+                if method == "ward"
+                else f"CPCC = {cpcc_val:.4f}"
+            )
+            ax.set_title(
+                f"{titles.get(method, method)}\n{cpcc_note}",
+                fontsize=11,
+                fontweight="bold",
+            )
+            ax.set_xlabel(f"Simpul Klaster Terpangkas ({truncate_p} Cabang Teratas)")
+            ax.set_ylabel(
+                "Akar Delta-SSE" if method == "ward" else "Jarak Penggabungan"
+            )
+            ax.legend(loc="upper right", fontsize=9)
 
     fig.suptitle(
-        f"Perbandingan Struktur Dendrogram Empat Metode Linkage (Garis Potong pada k = {target_k})",
+        f"Perbandingan Struktur Dendrogram Empat Metode Linkage (Garis Potong Hasil Tuning k = {target_k})",
         fontsize=14,
         fontweight="bold",
         y=1.01,
+    )
+    fig.tight_layout()
+    return _finalize_fig(fig, save_path, close_fig)
+
+
+def plot_elbow_wss_comparison(
+    ahc_tuning_df: pd.DataFrame,
+    kmeans_df: pd.DataFrame,
+    elbow_k: int,
+    save_path: Path | None = FIGURES_DIR / "05a_elbow_wss_curve.png",
+    close_fig: bool = True,
+) -> plt.Figure:
+    """
+    Visualisasi khusus Kurva Elbow Within-Cluster Sum of Squares (WSS / SSE / Inertia)
+    untuk keempat metode linkage AHC dibandingkan dengan Baseline K-Means (Syarat Bagian 6 Poin 8 PDF).
+    """
+    euc_ahc = ahc_tuning_df[ahc_tuning_df["metric"] == "euclidean"].copy()
+    euc_ahc["Metode"] = euc_ahc["linkage"].str.capitalize() + " Linkage (AHC)"
+
+    km_copy = kmeans_df.copy()
+    km_copy["Metode"] = "K-Means (Baseline)"
+
+    combined = pd.concat(
+        [
+            euc_ahc[["Metode", "n_clusters", "wss_inertia"]],
+            km_copy[["Metode", "n_clusters", "wss_inertia"]],
+        ],
+        ignore_index=True,
+    )
+
+    palette = {
+        "Ward Linkage (AHC)": "#1f77b4",
+        "Complete Linkage (AHC)": "#2ca02c",
+        "Average Linkage (AHC)": "#ff7f0e",
+        "Single Linkage (AHC)": "#d62728",
+        "K-Means (Baseline)": "#9467bd",
+    }
+
+    fig, axes = plt.subplots(1, 2, figsize=(15.5, 5.8))
+
+    sns.lineplot(
+        data=combined,
+        x="n_clusters",
+        y="wss_inertia",
+        hue="Metode",
+        style="Metode",
+        markers=True,
+        dashes=False,
+        linewidth=2.3,
+        palette=palette,
+        ax=axes[0],
+    )
+    axes[0].axvline(
+        elbow_k,
+        color="#d63031",
+        linestyle="--",
+        linewidth=1.8,
+        label=f"Titik Elbow Kneedle (k = {elbow_k})",
+    )
+    axes[0].set_title(
+        "A. Kurva Elbow WSS / Inertia (AHC 4 Linkage vs Baseline K-Means)",
+        fontsize=12,
+        fontweight="bold",
+    )
+    axes[0].set_xlabel("Jumlah Klaster (k)")
+    axes[0].set_ylabel("Within-Cluster Sum of Squares (WSS / Inertia)")
+    axes[0].set_xticks(sorted(combined["n_clusters"].unique()))
+    axes[0].legend(loc="best", fontsize=9)
+
+    # Panel B: Fokus perbandingan dekat Ward vs K-Means beserta % penurunan WSS marginal Ward
+    ward_sub = (
+        euc_ahc[euc_ahc["linkage"] == "ward"].sort_values("n_clusters").copy()
+    )
+    km_sub = km_copy.sort_values("n_clusters").copy()
+
+    axes[1].plot(
+        ward_sub["n_clusters"],
+        ward_sub["wss_inertia"],
+        marker="o",
+        linewidth=2.4,
+        color="#1f77b4",
+        label="Ward Linkage WSS",
+    )
+    axes[1].plot(
+        km_sub["n_clusters"],
+        km_sub["wss_inertia"],
+        marker="s",
+        linewidth=2.4,
+        linestyle="--",
+        color="#9467bd",
+        label="K-Means Inertia (Baseline)",
+    )
+    elbow_wss = float(
+        ward_sub.loc[ward_sub["n_clusters"] == elbow_k, "wss_inertia"].iloc[0]
+    )
+    axes[1].scatter(
+        [elbow_k],
+        [elbow_wss],
+        s=160,
+        color="#d63031",
+        zorder=5,
+        label=f"Siku Optimal Ward (k={elbow_k})",
+    )
+    axes[1].axvline(elbow_k, color="#d63031", linestyle=":", linewidth=1.6)
+    axes[1].set_title(
+        "B. Zoom Kurva Elbow: Ward Linkage vs K-Means Baseline",
+        fontsize=12,
+        fontweight="bold",
+    )
+    axes[1].set_xlabel("Jumlah Klaster (k)")
+    axes[1].set_ylabel("Within-Cluster Sum of Squares (WSS / Inertia)")
+    axes[1].set_xticks(sorted(ward_sub["n_clusters"].unique()))
+    axes[1].legend(loc="upper right", fontsize=9.5)
+
+    fig.suptitle(
+        f"Evaluasi Metode Elbow (WSS / Inertia) — Deteksi Titik Siku Matematis pada k = {elbow_k}",
+        fontsize=13.5,
+        fontweight="bold",
+        y=1.02,
     )
     fig.tight_layout()
     return _finalize_fig(fig, save_path, close_fig)
@@ -263,31 +419,15 @@ def plot_linkage_and_baseline_metrics(
     km_copy = kmeans_df.copy()
     km_copy["Metode"] = "K-Means (Baseline)"
 
-    combined = pd.concat(
-        [
-            euc_ahc[
-                [
-                    "Metode",
-                    "n_clusters",
-                    "silhouette",
-                    "davies_bouldin",
-                    "calinski_harabasz",
-                    "max_cluster_pct",
-                ]
-            ],
-            km_copy[
-                [
-                    "Metode",
-                    "n_clusters",
-                    "silhouette",
-                    "davies_bouldin",
-                    "calinski_harabasz",
-                    "max_cluster_pct",
-                ]
-            ],
-        ],
-        ignore_index=True,
-    )
+    cols = [
+        "Metode",
+        "n_clusters",
+        "silhouette",
+        "davies_bouldin",
+        "calinski_harabasz",
+        "normalized_entropy",
+    ]
+    combined = pd.concat([euc_ahc[cols], km_copy[cols]], ignore_index=True)
 
     palette = {
         "Ward Linkage": "#1f77b4",
@@ -359,7 +499,7 @@ def plot_linkage_and_baseline_metrics(
     sns.lineplot(
         data=combined,
         x="n_clusters",
-        y="max_cluster_pct",
+        y="normalized_entropy",
         hue="Metode",
         style="Metode",
         markers=True,
@@ -369,18 +509,18 @@ def plot_linkage_and_baseline_metrics(
         ax=axes[1, 1],
     )
     axes[1, 1].axhline(
-        85.0,
+        0.35,
         color="#c0392b",
         linestyle=":",
-        linewidth=1.5,
-        label="Batas Chaining (>85% di 1 klaster)",
+        linewidth=1.6,
+        label="Ambang Minimum Entropi Non-Chaining (0.35)",
     )
     axes[1, 1].set_title(
-        "D. Proporsi Klaster Terbesar (%) — Bukti Efek Chaining Single Linkage",
+        "D. Entropi Keseimbangan Klaster (H_norm) — Deteksi Efek Chaining",
         fontweight="bold",
     )
     axes[1, 1].set_xlabel("Jumlah Klaster (k)")
-    axes[1, 1].set_ylabel("Ukuran Klaster Terbesar (% Data)")
+    axes[1, 1].set_ylabel("Normalized Shannon Entropy [0..1]")
 
     for ax in axes.ravel():
         ax.set_xticks(sorted(combined["n_clusters"].unique()))
@@ -402,10 +542,16 @@ def plot_tuning_heatmap(
 ) -> plt.Figure:
     """Heatmap hasil Grid Search kombinasi (linkage + metric) terhadap jumlah klaster k."""
     df = ahc_tuning_df.copy()
-    df["Konfigurasi"] = df["linkage"].str.capitalize() + " + " + df["metric"].str.capitalize()
+    df["Konfigurasi"] = (
+        df["linkage"].str.capitalize() + " + " + df["metric"].str.capitalize()
+    )
 
-    piv_sil = df.pivot(index="Konfigurasi", columns="n_clusters", values="silhouette")
-    piv_dbi = df.pivot(index="Konfigurasi", columns="n_clusters", values="davies_bouldin")
+    piv_sil = df.pivot(
+        index="Konfigurasi", columns="n_clusters", values="silhouette"
+    )
+    piv_dbi = df.pivot(
+        index="Konfigurasi", columns="n_clusters", values="davies_bouldin"
+    )
 
     fig, axes = plt.subplots(1, 2, figsize=(16, 6.2))
 
@@ -471,13 +617,13 @@ def plot_silhouette_and_pca_clusters(
     fig, axes = plt.subplots(1, 2, figsize=(15.5, 6.5))
 
     y_lower = 15
-    cmap = cm.get_cmap("tab10", max(n_clusters, 3))
+    palette = sns.color_palette("tab10", max(n_clusters, 3))
 
     for idx, c in enumerate(unique_clusters):
         c_sil = np.sort(sil_vals[labels == c])
         size_c = c_sil.shape[0]
         y_upper = y_lower + size_c
-        color = cmap(idx)
+        color = palette[idx]
 
         axes[0].fill_betweenx(
             np.arange(y_lower, y_upper),
@@ -487,7 +633,9 @@ def plot_silhouette_and_pca_clusters(
             edgecolor=color,
             alpha=0.82,
         )
-        axes[0].text(-0.06, y_lower + 0.45 * size_c, f"C{c} (n={size_c})", fontsize=9)
+        axes[0].text(
+            -0.07, y_lower + 0.45 * size_c, f"C{c} (n={size_c})", fontsize=9
+        )
         y_lower = y_upper + 15
 
     axes[0].axvline(
@@ -505,7 +653,7 @@ def plot_silhouette_and_pca_clusters(
     axes[0].set_xlabel("Koefisien Silhouette Individu")
     axes[0].set_ylabel("Klaster & Urutan Sampel")
     axes[0].set_yticks([])
-    axes[0].set_xlim([-0.18, 1.0])
+    axes[0].set_xlim([-0.20, 1.0])
     axes[0].legend(loc="lower right")
 
     for idx, c in enumerate(unique_clusters):
@@ -515,7 +663,7 @@ def plot_silhouette_and_pca_clusters(
             coords[mask, 1],
             s=11,
             alpha=0.55,
-            color=cmap(idx),
+            color=palette[idx],
             label=f"Klaster {c} (n={int(mask.sum())})",
         )
         centroid_2d = coords[mask].mean(axis=0)
@@ -523,7 +671,7 @@ def plot_silhouette_and_pca_clusters(
             centroid_2d[0],
             centroid_2d[1],
             s=150,
-            color=cmap(idx),
+            color=palette[idx],
             edgecolors="black",
             marker="X",
             linewidths=1.3,
@@ -539,7 +687,7 @@ def plot_silhouette_and_pca_clusters(
     axes[1].legend(loc="best", fontsize=8.5, markerscale=1.4)
 
     fig.suptitle(
-        f"Evaluasi Struktur Klaster Model Utama: {title_suffix}",
+        f"Evaluasi Struktur Klaster Model Terpilih Hasil Tuning: {title_suffix}",
         fontsize=13.5,
         fontweight="bold",
         y=1.02,
@@ -575,11 +723,11 @@ def plot_cluster_morphology_profiles(
         vmin=-2.5,
         vmax=2.5,
         linewidths=0.5,
-        cbar_kws={"label": "Rata-rata Z-Score Klaster"},
+        cbar_kws={"label": "Rata-rata Z-Score Populasi"},
         ax=axes[0],
     )
     axes[0].set_title(
-        "A. Profil Morfologi Tiap Klaster (Rata-rata Z-Score Fitur)",
+        "A. Profil Morfologi Tiap Klaster (Rata-rata Z-Score Populasi)",
         fontsize=12,
         fontweight="bold",
     )
@@ -595,7 +743,7 @@ def plot_cluster_morphology_profiles(
     )
     for y_idx, val in enumerate(imp_sorted["eta_squared"]):
         axes[1].text(val + 0.01, y_idx, f"{val:.3f}", va="center", fontsize=8.5)
-    axes[1].set_xlim(0, 1.05)
+    axes[1].set_xlim(0, 1.08)
     axes[1].set_xlabel("Proporsi Varians Terjelaskan Antar Klaster (Eta-Squared)")
     axes[1].set_title(
         "B. Kontribusi Daya Pembeda Fitur Morfologi (ANOVA Eta-Squared)",
@@ -617,6 +765,7 @@ def plot_posthoc_variety_comparison(
     contingency_row_pct: pd.DataFrame,
     X_scaled: np.ndarray,
     y_ref: pd.Series,
+    model_label: str = "",
     save_path: Path | None = FIGURES_DIR / "09_posthoc_variety_contingency.png",
     close_fig: bool = True,
 ) -> plt.Figure:
@@ -639,8 +788,8 @@ def plot_posthoc_variety_comparison(
         ax=axes[0],
     )
     axes[0].set_title(
-        "A. Matriks Kontingensi Post-Hoc (% Baris per Varietas Asli)",
-        fontsize=12,
+        f"A. Matriks Kontingensi Post-Hoc (% per Varietas Asli)\n{model_label}",
+        fontsize=11.5,
         fontweight="bold",
     )
     axes[0].set_xlabel("Klaster Morfologi Hasil AHC")
@@ -661,7 +810,7 @@ def plot_posthoc_variety_comparison(
 
     axes[1].set_title(
         "B. Posisi 7 Varietas Asli di Ruang PCA 2D (Bukti Tumpang-Tindih Alami)",
-        fontsize=12,
+        fontsize=11.5,
         fontweight="bold",
     )
     axes[1].set_xlabel(f"PC1 ({evr[0]:.2f}% Varians)")

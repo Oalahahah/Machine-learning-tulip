@@ -1,0 +1,6 @@
+comparison_context,method,n_clusters,wss_inertia,silhouette,davies_bouldin,calinski_harabasz,min_cluster_size,max_cluster_size,max_cluster_pct,normalized_entropy,min_expected_size_ratio,is_degenerate_chaining,posthoc_ARI,posthoc_NMI,posthoc_purity
+Unsupervised Tuned Optimal (k=6),AHC (Ward),6,36941.12,0.35143,0.9245,6197.68,151,4807,44.37,0.801,0.08363,False,0.56337,0.69533,0.66679
+Unsupervised Tuned Optimal (k=6),AHC (Complete),6,69410.05,0.24534,0.98259,2285.47,1,7474,68.99,0.43448,0.00055,True,0.1327,0.35652,0.36238
+Unsupervised Tuned Optimal (k=6),AHC (Average),6,97187.29,0.47301,0.84566,1013.3,1,10333,95.38,0.12013,0.00055,True,0.03412,0.16796,0.30663
+Unsupervised Tuned Optimal (k=6),AHC (Single),6,141626.02,0.40127,0.28974,15.84,1,10829,99.95,0.00265,0.00055,True,0.0001,0.00118,0.26241
+Unsupervised Tuned Optimal (k=6),K-Means (Baseline),6,34580.68,0.37254,0.93794,6768.54,406,4723,43.59,0.83418,0.22485,False,0.55208,0.67615,0.66125

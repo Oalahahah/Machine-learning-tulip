@@ -1,5 +1,5 @@
-scheme_key,scaler,feature_set,n_features,probe_ward_k7_silhouette,probe_ward_k7_davies_bouldin,probe_ward_k7_calinski_harabasz
-standard_16fitur_lengkap,standard,16 Fitur Lengkap,16,0.27674,1.18586,5676.78
-standard_10fitur_nonredundan,standard,10 Fitur Non-Redundan,10,0.23817,1.26265,3989.76
-robust_16fitur_lengkap,robust,16 Fitur Lengkap,16,0.28504,1.08563,5834.4
-robust_10fitur_nonredundan,robust,10 Fitur Non-Redundan,10,0.26639,1.21155,4328.31
+scheme_key,scaler,feature_set,n_features,mean_silhouette_k3_to_k8,mean_davies_bouldin_k3_to_k8,mean_calinski_harabasz_k3_to_k8
+robust_16fitur_lengkap,robust,16 Fitur Lengkap,16,0.33196,1.02782,1891.7
+robust_10fitur_nonredundan,robust,10 Fitur Non-Redundan,10,0.31586,1.15085,1539.0
+standard_16fitur_lengkap,standard,16 Fitur Lengkap,16,0.31078,1.11457,1828.78
+standard_10fitur_nonredundan,standard,10 Fitur Non-Redundan,10,0.30501,1.16052,1548.29

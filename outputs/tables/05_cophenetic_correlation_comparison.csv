@@ -1,5 +1,5 @@
-linkage,distance_metric,cophenetic_correlation,max_merge_distance,fit_time_sec
-average,euclidean,0.82984,18.9614,57.077
-complete,euclidean,0.75034,24.5389,50.146
-single,euclidean,0.67568,7.0852,38.178
-ward,euclidean,0.61431,371.8103,30.911
+linkage,distance_metric,cophenetic_correlation,height_scale_definition,max_merge_height,pdist_time_sec,linkage_fit_time_sec,cpcc_eval_time_sec,cpcc_evaluated_on_n
+average,euclidean,0.85412,Ultrametric Pairwise Distance (Sebanding Langsung pada CPCC),19.696,0.811,6.05,0.851,3500
+complete,euclidean,0.77078,Ultrametric Pairwise Distance (Sebanding Langsung pada CPCC),25.2843,0.811,4.599,0.842,3500
+single,euclidean,0.75768,Ultrametric Pairwise Distance (Sebanding Langsung pada CPCC),7.0236,0.811,1.329,0.407,3500
+ward,euclidean,0.58514,Variance-Weighted Delta-SSE (Tidak Sebanding Langsung pada CPCC),325.3892,0.811,4.628,0.882,3500

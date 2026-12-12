@@ -1,6 +1,7 @@
 """
-Modul evaluasi mendalam, interpretasi profil morfologi klaster, perhitungan daya
-pembeda fitur (ANOVA F-score & Eta-Squared), dan analisis validasi eksternal post-hoc.
+Modul evaluasi mendalam, interpretasi profil morfologi klaster berbasis simpangan
+baku (effect-size tiers), perhitungan daya pembeda fitur (ANOVA F-score & Eta-Squared),
+dan analisis validasi eksternal post-hoc.
 """
 
 from __future__ import annotations
@@ -19,38 +20,43 @@ from sklearn.metrics import (
 
 def describe_cluster_morphology(z_row: pd.Series) -> str:
     """
-    Memberikan label deskriptif morfologi otomatis berdasarkan nilai Z-score klaster
-    pada fitur ukuran (Area) dan bentuk (AspectRatio, Roundness, Solidity).
+    Memberikan label deskriptif geometri morfologi secara sistematis berdasarkan
+    konvensi ukuran efek standar (Cohen's d / simpangan baku Z-score: +-0.5 SD dan +-1.5 SD),
+    tanpa ambang batas manual maupun asumsi nama varietas biologis.
     """
     area_z = float(z_row.get("Area", 0.0))
     ar_z = float(z_row.get("AspectRatio", 0.0))
     round_z = float(z_row.get("Roundness", 0.0))
     sol_z = float(z_row.get("Solidity", 0.0))
 
-    if area_z > 2.0:
-        size_desc = "Biji Raksasa (Giant)"
-    elif area_z > 0.65:
-        size_desc = "Biji Besar"
-    elif area_z < -0.55:
-        size_desc = "Biji Kecil"
+    # Kategori dimensi ukuran berdasarkan ambang standar +-0.5 SD dan +-1.5 SD
+    if area_z >= 1.5:
+        size_desc = "Ukuran Ekstrem Besar (>= +1.5 SD)"
+    elif area_z >= 0.5:
+        size_desc = "Ukuran Besar (+0.5..+1.5 SD)"
+    elif area_z <= -1.5:
+        size_desc = "Ukuran Ekstrem Kecil (<= -1.5 SD)"
+    elif area_z <= -0.5:
+        size_desc = "Ukuran Kecil (-1.5..-0.5 SD)"
     else:
-        size_desc = "Biji Sedang"
+        size_desc = "Ukuran Sedang (-0.5..+0.5 SD)"
 
-    if ar_z > 0.9:
-        shape_desc = "Sangat Lonjong/Silindris"
-    elif round_z > 0.75:
-        shape_desc = "Bulat Kompak"
-    elif ar_z > 0.25:
-        shape_desc = "Oval Memanjang"
-    elif round_z < -0.6:
-        shape_desc = "Tepi Tidak Beraturan"
+    # Kategori geometri bentuk berdasarkan AspectRatio dan Roundness (ambang +-0.5 SD & +-1.5 SD)
+    if ar_z >= 1.5:
+        shape_desc = "Sangat Memanjang (>= +1.5 SD)"
+    elif ar_z >= 0.5:
+        shape_desc = "Oval Memanjang (+0.5..+1.5 SD)"
+    elif round_z >= 0.5 and ar_z <= -0.5:
+        shape_desc = "Membulat Kompak"
+    elif round_z <= -0.5:
+        shape_desc = "Kontur Kurang Membulat"
     else:
-        shape_desc = "Oval Seimbang"
+        shape_desc = "Oval Proporsional"
 
-    if sol_z < -1.0:
-        shape_desc += " (Cekung/Solidity Rendah)"
+    if sol_z <= -1.5:
+        shape_desc += ", Cekungan Tepi Tinggi (Solidity <= -1.5 SD)"
 
-    return f"{size_desc} - {shape_desc}"
+    return f"{size_desc} | {shape_desc}"
 
 
 def build_cluster_profiles(
@@ -61,12 +67,15 @@ def build_cluster_profiles(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Menyusun tabel profil tiap klaster dalam satuan asli (rata-rata fitur piksel/rasio)
-    serta dalam satuan Z-score terstandarisasi untuk visualisasi perbandingan bentuk.
+    serta dalam satuan Z-score terstandarisasi relatif terhadap rata-rata & SD populasi latih.
     """
     df_raw = X_raw[feature_names].copy()
     df_raw["Cluster"] = labels
 
-    df_z = pd.DataFrame(X_scaled, columns=feature_names, index=X_raw.index)
+    # Hitung Z-score murni untuk interpretasi simpangan baku yang seragam (mean=0, std=1)
+    pop_mean = X_raw[feature_names].mean(axis=0)
+    pop_std = X_raw[feature_names].std(axis=0).replace(0.0, 1.0)
+    df_z = (X_raw[feature_names] - pop_mean) / pop_std
     df_z["Cluster"] = labels
 
     counts = df_raw["Cluster"].value_counts().sort_index()
@@ -100,12 +109,10 @@ def compute_feature_importance_anova(
 ) -> pd.DataFrame:
     """
     Menghitung daya pembeda masing-masing fitur morfologi antar klaster yang terbentuk
-    menggunakan statistik ANOVA F-value dan Eta-Squared (proporsi varians fitur yang
-    dijelaskan oleh pembagian klaster: SS_between / SS_total).
+    menggunakan statistik ANOVA F-value dan Eta-Squared (SS_between / SS_total).
     """
     f_vals, p_vals = f_classif(X_scaled, labels)
 
-    eta_sq_list: list[float] = []
     unique_clusters = np.unique(labels)
     grand_means = X_scaled.mean(axis=0)
     ss_total = np.sum((X_scaled - grand_means) ** 2, axis=0)
@@ -120,14 +127,12 @@ def compute_feature_importance_anova(
     eta_sq = np.divide(
         ss_between, ss_total, out=np.zeros_like(ss_between), where=ss_total > 0
     )
-    for val in eta_sq:
-        eta_sq_list.append(round(float(val), 5))
 
     imp_df = pd.DataFrame(
         {
             "feature": feature_names,
             "anova_f_score": np.round(f_vals, 2),
-            "eta_squared": eta_sq_list,
+            "eta_squared": np.round(eta_sq, 5),
             "p_value": p_vals,
         }
     ).sort_values(by="eta_squared", ascending=False)
@@ -141,13 +146,6 @@ def evaluate_external_posthoc(
     """
     Evaluasi eksternal POST-HOC: menyilangkan hasil klasterisasi tanpa label terhadap
     7 varietas biologis asli ('Class') semata-mata untuk analisis interpretasi & kesalahan.
-
-    Metrik:
-    - Adjusted Rand Index (ARI)
-    - Normalized Mutual Information (NMI)
-    - Homogeneity, Completeness, V-Measure
-    - Cluster Purity (kemurnian mayoritas varietas per klaster)
-    - Matriks Kontingensi (jumlah & persentase per varietas)
     """
     y_true = y_ref.to_numpy()
     ari = float(adjusted_rand_score(y_true, labels))
@@ -160,15 +158,12 @@ def evaluate_external_posthoc(
         pd.Series(y_true, name="True_Variety"),
         pd.Series(labels, name="Cluster"),
     )
-    # Kemurnian klaster: jumlah kelas mayoritas di tiap klaster dibagi total sampel
     purity = float(contingency_counts.max(axis=0).sum() / len(y_true))
 
-    # Persentase distribusi tiap varietas jatuh ke klaster mana (baris berjumlah 100%)
     contingency_row_pct = (
         contingency_counts.div(contingency_counts.sum(axis=1), axis=0) * 100.0
     ).round(2)
 
-    # Ringkasan varietas dominan per klaster
     cluster_majority: list[dict[str, object]] = []
     for col in contingency_counts.columns:
         col_series = contingency_counts[col]

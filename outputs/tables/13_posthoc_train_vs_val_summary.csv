@@ -1,0 +1,7 @@
+model,split,ARI,NMI,V_Measure,Purity
+"AHC Terpilih (Ward, k=6)",Train (80%),0.56337,0.69533,0.69533,0.66679
+"AHC Terpilih (Ward, k=6)",Validation (20%),0.57021,0.71317,0.71317,0.66851
+K-Means Baseline (k=6),Train (80%),0.55208,0.67615,0.67615,0.66125
+K-Means Baseline (k=6),Validation (20%),0.54986,0.67602,0.67602,0.65818
+"AHC Referensi Domain (Ward, k=7)",Train (80%),0.59166,0.70136,0.70136,0.75937
+"AHC Referensi Domain (Ward, k=7)",Validation (20%),0.65744,0.72051,0.72051,0.78922
